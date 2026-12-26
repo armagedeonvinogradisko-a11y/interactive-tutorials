@@ -40,20 +40,28 @@ The web server will locally compile and load all Markdown files into memory. The
 
 ### Running without Docker (locally)
 
-To run the development server outside of a Docker, run the following command once: 
+To run the development server outside of a Docker, run the following command once:
 
     make build-local
 
 And then run:
 
     DEFAULT_DOMAIN=learn-js.org make run-local
-    
 
 ### IDEOne Credentials
 
-To make the IDEOne execution API work locally, you must obtain a username and password, 
-and add the credentials to a file called app.env.
-(TBD: add an option to use the remote version) 
+To make the IDEOne execution API work locally, obtain a username and password and add them to `app.env`.
+The application now requires a stable, randomly generated `SECRET_KEY` for production deployments.
+Set `COOKIE_SECURE=true` when serving the application over HTTPS. Never commit `app.env` or real credentials.
+
+Example:
+
+    SECRET_KEY=<long-random-secret>
+    COOKIE_SECURE=true
+    IDEONE_USERNAME=<user>
+    IDEONE_PASSWORD=<password>
+
+Code execution is performed by the external IDEOne/Sphere Engine service. Configure valid credentials before enabling execution in a deployed environment.
 
 Contributors
 ============
@@ -62,7 +70,6 @@ Contributors
 - qwong95
 - AddaxSoft
 - derco0n
-- imagesid
 - ...<perhaps you>...
 
 <p>This project is supported by:</p>
