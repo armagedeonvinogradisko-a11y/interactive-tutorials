@@ -190,11 +190,12 @@ function execDone(data) {
 }
 
 function handleError(data) {
-	if (data.status === 0) {
-		print("There was an unknown error!");
-	} else {
-		print(data["text"]);
-	}
+    var payload = data && (data.responseJSON || data);
+    if (data && data.status === 0) {
+        print("Сервер не отвечает.");
+    } else {
+        print((payload && payload["text"]) || "Не удалось выполнить код.");
+    }
 }
 
 function correct() {
