@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import pytest
-from auth import db, User
+from auth import db, User, CompletedLesson
 
 @pytest.fixture(autouse=True)
 def clean_users(app):
@@ -59,6 +59,21 @@ def test_signin_rejects_wrong_password(client):
 def test_progress_requires_authentication(client):
     response = client.get("/en/progress", headers={"Host": "localhost"})
     assert response.status_code == 302 and "/signin" in response.headers["Location"]
+
+
+def test_completed_lesson_is_saved_once(client, app):
+    client.post("/signup", data={"csrf_token": csrf(client), "email": "progress@example.com", "password": "a-very-long-password"}, headers={"Host": "localhost"})
+    client.get("/account", headers={"Host": "localhost"})
+    with client.session_transaction() as session:
+        token = session["_csrf_token"]
+    payload = {"language": "en", "tutorial": "Hello, World!"}
+    first = client.post("/api/progress", json=payload, headers={"Host": "localhost", "X-CSRFToken": token})
+    second = client.post("/api/progress", json=payload, headers={"Host": "localhost", "X-CSRFToken": token})
+    assert first.status_code == 200 and second.status_code == 200
+    with app.app_context():
+        assert CompletedLesson.query.count() == 1
+    page = client.get("/en/progress", headers={"Host": "localhost"})
+    assert b"Hello, World!" in page.data
 
 def test_code_execution_rejects_invalid_payload(client):
     r = client.post("/", data="not-json", content_type="application/json", headers={"Host": "localhost"})
