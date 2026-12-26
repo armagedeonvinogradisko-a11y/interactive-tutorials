@@ -12,12 +12,12 @@ import binascii
 import datetime
 import geoip2.database
 
-from flask import Flask, render_template, request, make_response, session, Response
+from flask import Flask, render_template, request, make_response, session, Response, jsonify
 
 
 from ideone import Ideone
 from flask_login import current_user, login_required
-from auth import init_auth, register_auth_routes
+from auth import init_auth, register_auth_routes, db, CompletedLesson
 
 import constants
 
@@ -359,12 +359,43 @@ def static_file():
 @app.route("/<language>/progress")
 @login_required
 def progress(language):
+    completed_lessons = CompletedLesson.query.filter_by(
+        user_id=current_user.id, domain=get_host(), language=language
+    ).order_by(CompletedLesson.completed_at.desc()).all()
     return make_response(render_template(
         "progress.html",
         domain_data=get_domain_data(),
         all_data=constants.DOMAIN_DATA,
         auth_user=current_user,
+        completed_lessons=completed_lessons,
+        completed_count=len(completed_lessons),
+        language_code=language,
     ))
+
+@app.route("/api/progress", methods=["POST"])
+@login_required
+def record_progress():
+    from auth import validate_csrf
+    validate_csrf()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"status": "error", "error": "invalid_request"}), 400
+    language, title = payload.get("language"), payload.get("tutorial")
+    domain = get_host()
+    if not isinstance(language, str) or not isinstance(title, str):
+        return jsonify({"status": "error", "error": "invalid_lesson"}), 400
+    lesson = tutorial_data.get(domain, {}).get(language, {}).get(title)
+    if not lesson or not lesson.get("is_tutorial"):
+        return jsonify({"status": "error", "error": "lesson_not_found"}), 404
+    existing = CompletedLesson.query.filter_by(
+        user_id=current_user.id, domain=domain, language=language, tutorial=title
+    ).first()
+    if existing is None:
+        db.session.add(CompletedLesson(
+            user_id=current_user.id, domain=domain, language=language, tutorial=title
+        ))
+        db.session.commit()
+    return jsonify({"status": "ok", "completed": True}), 200
 
 @app.route("/<title>", methods=["GET", "POST"])
 @app.route("/<language>/<title>", methods=["GET", "POST"])
