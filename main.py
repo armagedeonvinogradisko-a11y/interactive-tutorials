@@ -501,10 +501,9 @@ def index(title, language="en"):
         domain_data.get("language"),
         str(payload.get("stdin", "")),
     )
-    data["solved"] = bool(
-        current_tutorial_data.get("output") is not None
-        and current_tutorial_data.get("output") == data.get("text")
-    )
+    expected = str(current_tutorial_data.get("output", "")).strip()
+    actual = str(data.get("text", "")).strip()
+    data["solved"] = bool(expected and expected == actual)
     if data["solved"] and session.get("user"):
         user = session["user"]
         auth.mark_completed(int(user["id"]), get_host(), language, tutorial)
