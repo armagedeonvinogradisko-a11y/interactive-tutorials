@@ -220,12 +220,20 @@ function correct() {
 	});
 }
 
+function expectedOutputMatches(expected, actual) {
+	const checks = [...expected.matchAll(/test_output_contains\\(\\s*["'](.*?)["']\\s*\\)/gs)];
+	if (checks.length) {
+		return checks.every(check => actual.includes(check[1]));
+	}
+	return $.trim(expected) !== '' && $.trim(expected) === $.trim(actual);
+}
+
 function print(text) {
 	if (!text) {
 		return;
 	}
 	output.setValue(text);
-	if ($.trim(tutorialData.output) !== '' && $.trim(tutorialData.output) === $.trim(text)) {
+	if (expectedOutputMatches(tutorialData.output || '', text)) {
 		correct();
 	}
 }
