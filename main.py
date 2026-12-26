@@ -16,6 +16,8 @@ from flask import Flask, render_template, request, make_response, session, Respo
 
 
 from ideone import Ideone
+from flask_login import current_user, login_required
+from auth import init_auth, register_auth_routes
 
 import constants
 
@@ -25,6 +27,15 @@ courses = json.load(open("courses.json"))
 # Flask app
 app = Flask(__name__)
 app.secret_key = constants.SECRET_KEY
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
+    MAX_CONTENT_LENGTH=64 * 1024,
+)
+
+init_auth(app)
+register_auth_routes(app)
 
 sections = re.compile(r"Tutorial\n[=\-]+\n+(.*)\n*Tutorial Code\n[=\-]+\n+(.*)\n*Expected Output\n[=\-]+\n+(.*)\n*Solution\n[=\-]+\n*(.*)\n*", re.MULTILINE | re.DOTALL)
 WIKI_WORD_PATTERN = re.compile(r'\[\[([^]|]+\|)?([^]]+)\]\]')
@@ -65,34 +76,39 @@ LANGUAGES = {
 tutorial_data = {}
 
 
-def run_code(code, language_id):
+def run_code(source_code, language_id, timeout_seconds=30):
+    """Submit code to IDEOne and stop polling after a bounded time."""
+    username = os.environ.get("IDEONE_USERNAME")
+    password = os.environ.get("IDEONE_PASSWORD")
+    if not username or not password:
+        raise RuntimeError("Code execution is not configured: IDEONE credentials are missing.")
+
     ideone_api = Ideone(
-        os.environ['IDEONE_USERNAME'],
-        os.environ['IDEONE_PASSWORD'],
-        api_url='http://ronreiter.compilers.sphere-engine.com/api/1/service.wsdl')
+        username,
+        password,
+        api_url="https://ronreiter.compilers.sphere-engine.com/api/1/service.wsdl",
+    )
+    submission = ideone_api.create_submission(
+        source_code, language_id=language_id, std_input=""
+    )
+    submission_id = submission["link"]
+    deadline = time.monotonic() + timeout_seconds
 
-    code = ideone_api.create_submission(code, language_id=language_id, std_input="")["link"]
-    result = None
-
-    while True:
+    while time.monotonic() < deadline:
         time.sleep(1)
-        result = ideone_api.submission_details(code)
-        if result["status"] in [1,3]:
-            continue
+        result = ideone_api.submission_details(submission_id)
+        if result["status"] not in [1, 3]:
+            break
+    else:
+        raise TimeoutError("The code runner did not finish within the allowed time.")
 
-        break
-
-    data = { "code" : code }
-    if result["stderr"] or result["cmpinfo"]:
+    data = {"code": submission_id}
+    if result.get("stderr") or result.get("cmpinfo"):
         data["output"] = "exception"
-        if result["cmpinfo"]:
-            data["text"] = result["cmpinfo"]
-        elif result["stderr"]:
-            data["text"] = result["stderr"]
+        data["text"] = result.get("cmpinfo") or result.get("stderr") or "Execution failed."
     else:
         data["output"] = "text"
-        data["text"] = result["output"]
-
+        data["text"] = result.get("output", "")
     return data
 
 
@@ -328,22 +344,14 @@ def static_file():
         language_code="en",
     ))
 
-@app.route("/signin")
-def signin():
-    # No user store exists in this repository; these endpoints were non-functional.
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
-
-@app.route("/signup")
-def signup():
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
-
-
 @app.route("/<language>/progress")
+@login_required
 def progress(language):
     return make_response(render_template(
         "progress.html",
         domain_data=get_domain_data(),
         all_data=constants.DOMAIN_DATA,
+        auth_user=current_user,
     ))
 
 @app.route("/<title>", methods=["GET", "POST"])
@@ -416,17 +424,51 @@ def index(title, language="en"):
             **current_tutorial_data
         ))
 
-    # POST method handling
-    data = run_code(request.json["code"], domain_data["language_id"])
+    # POST method handling: validate input before calling the external code runner.
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("code"), str):
+        return make_response(json.dumps({
+            "status": "error",
+            "error": "invalid_request",
+            "text": "Send a JSON object containing a string field named 'code'.",
+        }), 400, {"Content-Type": "application/json"})
 
-    if "output" in current_tutorial_data and current_tutorial_data["output"] == data["output"]:
-        data["solved"] = True
+    source_code = payload["code"]
+    if not source_code.strip():
+        return make_response(json.dumps({
+            "status": "error", "error": "empty_code", "text": "Enter some code first."
+        }), 400, {"Content-Type": "application/json"})
+    if len(source_code) > 20000:
+        return make_response(json.dumps({
+            "status": "error", "error": "code_too_large",
+            "text": "Code is limited to 20,000 characters.",
+        }), 413, {"Content-Type": "application/json"})
 
+    try:
+        data = run_code(source_code, domain_data["language_id"])
+    except RuntimeError as exc:
+        logging.error("Code execution is not configured: %s", exc)
+        return make_response(json.dumps({
+            "status": "error", "error": "runner_not_configured",
+            "text": "Code execution is temporarily unavailable.",
+        }), 503, {"Content-Type": "application/json"})
+    except TimeoutError:
+        return make_response(json.dumps({
+            "status": "error", "error": "execution_timeout",
+            "text": "The code runner took too long. Please try again.",
+        }), 504, {"Content-Type": "application/json"})
+    except Exception:
+        logging.exception("Code execution request failed")
+        return make_response(json.dumps({
+            "status": "error", "error": "execution_failed",
+            "text": "Could not execute this program. Please try again.",
+        }), 502, {"Content-Type": "application/json"})
 
-    else:
-        data["solved"] = False
-
-    return make_response(json.dumps(data))
+    data["solved"] = (
+        "output" in current_tutorial_data
+        and current_tutorial_data["output"] == data["output"]
+    )
+    return make_response(json.dumps(data), 200, {"Content-Type": "application/json"})
 
 
 @app.route("/sitemap.xml")

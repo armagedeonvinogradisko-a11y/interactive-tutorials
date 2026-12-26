@@ -1,6 +1,17 @@
+import os
+import warnings
+
 CACHE_HOST = "direct.learnpython.org"
 DB_HOST = "direct.learnpython.org"
-SECRET_KEY = "this is a secret. really."
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    # Convenient for local development only; sessions are invalidated on restart.
+    SECRET_KEY = os.urandom(32)
+    warnings.warn(
+        "SECRET_KEY is not set; using an ephemeral development key. "
+        "Set a stable random SECRET_KEY in production.",
+        RuntimeWarning,
+    )
 
 LEARNPYTHON_DOMAIN = "learnpython.org"
 LEARNJAVA_DOMAIN = "learnjavaonline.org"

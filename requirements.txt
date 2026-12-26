@@ -1,4 +1,8 @@
 flask
+flask-login
+flask-sqlalchemy
 redis
 gunicorn
 geoip2
+psycopg2-binary
+Markdown

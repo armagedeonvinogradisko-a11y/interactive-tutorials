@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block page_title %}My account{% endblock %}
+{% block content %}
+<div class="container mt-4">
+  <h1>My account</h1>
+  <p>Signed in as <strong>{{ auth_user.email }}</strong>.</p>
+  <p class="text-muted">Your learning progress will appear here as progress tracking is added.</p>
+  <a class="btn btn-primary" href="{{ url_for('progress', language=language_code or 'en') }}">View learning progress</a>
+</div>
+{% endblock %}
