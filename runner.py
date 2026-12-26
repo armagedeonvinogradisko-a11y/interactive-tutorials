@@ -63,9 +63,12 @@ def _kill_process(process: subprocess.Popen[str]) -> None:
 
 
 def run_python(source: str, stdin: str = "") -> dict[str, str]:
-    _validate(source)
-    if len(stdin.encode("utf-8")) > 8_000:
-        raise RunnerError("Ввод слишком длинный.")
+    try:
+        _validate(source)
+        if len(stdin.encode("utf-8")) > 8_000:
+            raise RunnerError("Ввод слишком длинный.")
+    except RunnerError as error:
+        return {"output": "exception", "text": str(error)}
     with tempfile.TemporaryDirectory(prefix="interactive-tutorial-") as directory:
         script = Path(directory) / "main.py"
         script.write_text(source, encoding="utf-8")
