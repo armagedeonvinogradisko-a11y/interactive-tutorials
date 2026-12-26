@@ -67,7 +67,7 @@ def _limit_process_resources() -> None:
         return
     try:
         import resource
-        resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
+        resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
         resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_FSIZE, (1 * 1024 * 1024, 1 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
