@@ -8,13 +8,13 @@ def test_index_renders_welcome(client):
     assert "Learn" in r.text
 
 
-def test_signin_returns_501(client):
-    r = client.get("/signin?email=a@b.com", headers={"Host": "localhost"})
-    assert r.status_code == 501
-    assert json.loads(r.data)["status"] == "error"
+def test_signin_endpoint_is_available(client):
+    r = client.get("/signin", headers={"Host": "localhost"})
+    assert r.status_code == 200
+    assert json.loads(r.data)["endpoint"] == "/api/auth/signin"
 
 
-def test_signup_returns_501(client):
+def test_signup_endpoint_is_available(client):
     r = client.get("/signup", headers={"Host": "localhost"})
-    assert r.status_code == 501
-    assert json.loads(r.data)["status"] == "error"
+    assert r.status_code == 200
+    assert json.loads(r.data)["endpoint"] == "/api/auth/signup"
