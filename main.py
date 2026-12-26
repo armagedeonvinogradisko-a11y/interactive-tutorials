@@ -464,9 +464,8 @@ def index(title, language="en"):
 
         if domain_data.get("is_browser_model"):
             template_name = "index-vibecoding.html"
-        elif language == "en" and domain_data["language"] == "python":
-            template_name = "index-python.html"
         else:
+            # Use the same editor and runner for Python as for the other lessons.
             template_name = "index.html"
 
         return make_response(render_template(
