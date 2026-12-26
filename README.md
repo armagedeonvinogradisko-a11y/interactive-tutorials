@@ -71,3 +71,13 @@ Contributors
     <img src="https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/assets/SVG/DO_Logo_horizontal_blue.svg" width="201px">
   </a>
 </p>
+
+## Local learning mode
+
+The fork now starts without Ideone credentials. Copy `app.env.example` to `app.env`, keep `RUNNER_MODE=local`, and run the existing Docker command:
+
+    DEFAULT_DOMAIN=learnpython.org make run
+
+Python exercises execute in a short-lived subprocess with a time limit and output cap. Accounts and completed exercises are stored in SQLite. The browser menu exposes sign-up, sign-in, sign-out, and the progress page.
+
+Ideone remains available for the other languages when `RUNNER_MODE=ideone` and the two Ideone credentials are set. The local runner is intended for a trusted development/demo deployment. A public production deployment should move execution into a separate container or service with network, filesystem, memory, CPU, and process limits.
