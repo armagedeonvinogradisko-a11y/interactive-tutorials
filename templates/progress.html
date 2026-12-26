@@ -3,12 +3,24 @@
 {% block content %}
 <div class="container">
     <h1>Learning Progress</h1>
-    <p>This page shows how many tutorials were completed successfully, and will enable you to receive a certificate for successfully completing all of the tutorials.</p>
     {% if user %}
+        <p>Аккаунт: <strong>{{ user.email }}</strong></p>
+        <p>Завершено упражнений: <strong>{{ completed|length }}</strong></p>
+        {% if completed %}
+        <div class="list-group mb-4">
+            {% for item in completed %}
+            <a class="list-group-item list-group-item-action"
+               href="/{{ item.language }}/{{ item.chapter|replace(' ', '_') }}">
+                {{ item.chapter }} <small class="text-muted">({{ item.language }})</small>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p>Пока нет завершённых упражнений. Откройте урок и нажмите Run.</p>
+        {% endif %}
+        <button class="btn btn-outline-secondary" type="button" id="sign-out">Выйти</button>
     {% else %}
-    <p>You must sign in using the form on the top right menu to see your progress.</p>
+        <p>Войдите или зарегистрируйтесь, чтобы сохранять прогресс между сессиями.</p>
     {% endif %}
-
 </div>
-
 {% endblock %}
