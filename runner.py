@@ -1,1 +1,99 @@
-"""Credential-free Python runner for local development.\n\nProduction deployments should use an isolated runner container.\n"""\nfrom __future__ import annotations\n\nimport ast\nimport os\nimport signal\nimport subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\n\nMAX_CODE_BYTES = 32_000\nMAX_OUTPUT_BYTES = 32_000\nTIMEOUT_SECONDS = 4\nSAFE_MODULES = {"math", "random", "statistics", "decimal", "fractions"}\nBLOCKED_NAMES = {\n    "__builtins__", "__import__", "breakpoint", "compile", "eval", "exec",\n    "getattr", "globals", "help", "locals", "open", "setattr", "vars",\n}\nBLOCKED_MODULES = {\n    "os", "sys", "subprocess", "socket", "pathlib", "shutil", "ctypes",\n    "importlib", "pickle", "marshal", "resource",\n}\n\n\nclass RunnerError(ValueError):\n    pass\n\n\ndef _validate(source: str) -> None:\n    if len(source.encode("utf-8")) > MAX_CODE_BYTES:\n        raise RunnerError("Код слишком длинный. Максимальный размер — 32 КБ.")\n    try:\n        tree = ast.parse(source, mode="exec")\n    except SyntaxError:\n        return\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Import):\n            modules = [alias.name.split(".")[0] for alias in node.names]\n            if any(module in BLOCKED_MODULES or module not in SAFE_MODULES for module in modules):\n                raise RunnerError("Импорт этого модуля отключён в учебном режиме.")\n        elif isinstance(node, ast.ImportFrom):\n            module = (node.module or "").split(".")[0]\n            if module not in SAFE_MODULES:\n                raise RunnerError("Импорт этого модуля отключён в учебном режиме.")\n        elif isinstance(node, ast.Name) and node.id in BLOCKED_NAMES:\n            raise RunnerError("Эта функция отключена в учебном режиме.")\n        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):\n            raise RunnerError("Доступ к системным атрибутам отключён.")\n\n\ndef _kill_process(process: subprocess.Popen[str]) -> None:\n    if os.name == "nt":\n        process.kill()\n        return\n    try:\n        os.killpg(process.pid, signal.SIGKILL)\n    except ProcessLookupError:\n        pass\n\n\ndef run_python(source: str, stdin: str = "") -> dict[str, str]:\n    _validate(source)\n    if len(stdin.encode("utf-8")) > 8_000:\n        raise RunnerError("Ввод слишком длинный.")\n    with tempfile.TemporaryDirectory(prefix="interactive-tutorial-") as directory:\n        script = Path(directory) / "main.py"\n        script.write_text(source, encoding="utf-8")\n        env = {\n            "PATH": os.environ.get("PATH", ""),\n            "PYTHONIOENCODING": "utf-8",\n            "PYTHONUNBUFFERED": "1",\n        }\n        process = subprocess.Popen(\n            [sys.executable, "-I", "-S", str(script)],\n            cwd=directory, env=env, stdin=subprocess.PIPE,\n            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,\n            start_new_session=(os.name != "nt"),\n        )\n        try:\n            stdout, stderr = process.communicate(stdin, timeout=TIMEOUT_SECONDS)\n        except subprocess.TimeoutExpired:\n            _kill_process(process)\n            process.communicate()\n            return {"output": "exception", "text": "Выполнение остановлено: превышен лимит времени (4 секунды)."}\n    text = (stdout + stderr)[:MAX_OUTPUT_BYTES]\n    if process.returncode:\n        return {"output": "exception", "text": text or "Программа завершилась с ошибкой."}\n    return {"output": "text", "text": text}\n
+"""Credential-free Python runner for local development.
+
+Production deployments should use an isolated runner container.
+"""
+from __future__ import annotations
+
+import ast
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MAX_CODE_BYTES = 32_000
+MAX_OUTPUT_BYTES = 32_000
+TIMEOUT_SECONDS = 4
+SAFE_MODULES = {"math", "random", "statistics", "decimal", "fractions"}
+BLOCKED_NAMES = {
+    "__builtins__", "__import__", "breakpoint", "compile", "eval", "exec",
+    "getattr", "globals", "help", "locals", "open", "setattr", "vars",
+}
+BLOCKED_MODULES = {
+    "os", "sys", "subprocess", "socket", "pathlib", "shutil", "ctypes",
+    "importlib", "pickle", "marshal", "resource",
+}
+
+
+class RunnerError(ValueError):
+    pass
+
+
+def _validate(source: str) -> None:
+    if len(source.encode("utf-8")) > MAX_CODE_BYTES:
+        raise RunnerError("Код слишком длинный. Максимальный размер — 32 КБ.")
+    try:
+        tree = ast.parse(source, mode="exec")
+    except SyntaxError:
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name.split(".")[0] for alias in node.names]
+            if any(module in BLOCKED_MODULES or module not in SAFE_MODULES for module in modules):
+                raise RunnerError("Импорт этого модуля отключён в учебном режиме.")
+        elif isinstance(node, ast.ImportFrom):
+            module = (node.module or "").split(".")[0]
+            if module not in SAFE_MODULES:
+                raise RunnerError("Импорт этого модуля отключён в учебном режиме.")
+        elif isinstance(node, ast.Name) and node.id in BLOCKED_NAMES:
+            raise RunnerError("Эта функция отключена в учебном режиме.")
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            raise RunnerError("Доступ к системным атрибутам отключён.")
+
+
+def _kill_process(process: subprocess.Popen[str]) -> None:
+    if os.name == "nt":
+        process.kill()
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def run_python(source: str, stdin: str = "") -> dict[str, str]:
+    _validate(source)
+    if len(stdin.encode("utf-8")) > 8_000:
+        raise RunnerError("Ввод слишком длинный.")
+    with tempfile.TemporaryDirectory(prefix="interactive-tutorial-") as directory:
+        script = Path(directory) / "main.py"
+        script.write_text(source, encoding="utf-8")
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUNBUFFERED": "1",
+        }
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-S", str(script)],
+            cwd=directory,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=(os.name != "nt"),
+        )
+        try:
+            stdout, stderr = process.communicate(stdin, timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            _kill_process(process)
+            process.communicate()
+            return {
+                "output": "exception",
+                "text": "Выполнение остановлено: превышен лимит времени (4 секунды).",
+            }
+    text = (stdout + stderr)[:MAX_OUTPUT_BYTES]
+    if process.returncode:
+        return {"output": "exception", "text": text or "Программа завершилась с ошибкой."}
+    return {"output": "text", "text": text}
