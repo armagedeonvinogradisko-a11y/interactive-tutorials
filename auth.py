@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from flask import abort, flash, redirect, render_template, request, session, url_for
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import func, UniqueConstraint
 from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
@@ -23,6 +23,17 @@ class User(UserMixin, db.Model):
         self.password_hash = generate_password_hash(password, method="scrypt")
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+class CompletedLesson(db.Model):
+    __tablename__ = "completed_lessons"
+    __table_args__ = (UniqueConstraint("user_id", "domain", "language", "tutorial", name="uq_user_lesson"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    domain = db.Column(db.String(120), nullable=False)
+    language = db.Column(db.String(12), nullable=False)
+    tutorial = db.Column(db.String(255), nullable=False)
+    completed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -61,7 +72,8 @@ def get_csrf_token():
     return token
 
 def validate_csrf():
-    expected, supplied = session.get("_csrf_token", ""), request.form.get("csrf_token", "")
+    expected = session.get("_csrf_token", "")
+    supplied = request.headers.get("X-CSRFToken") or request.form.get("csrf_token", "")
     if not expected or not supplied or not hmac.compare_digest(expected, supplied):
         abort(400, description="Invalid or missing CSRF token.")
 
