@@ -221,7 +221,7 @@ function correct() {
 }
 
 function expectedOutputMatches(expected, actual) {
-	const checks = [...expected.matchAll(/test_output_contains\\(\\s*["'](.*?)["']\\s*\\)/gs)];
+	const checks = [...expected.matchAll(/test_output_contains\(\s*["'](.*?)["']\s*\)/gs)];
 	if (checks.length) {
 		return checks.every(check => actual.includes(check[1]));
 	}
