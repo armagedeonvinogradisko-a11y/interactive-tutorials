@@ -16,6 +16,8 @@ from flask import Flask, render_template, request, make_response, session, Respo
 
 
 from ideone import Ideone
+from flask_login import current_user, login_required
+from auth import init_auth, register_auth_routes
 
 import constants
 
@@ -31,6 +33,9 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
     MAX_CONTENT_LENGTH=64 * 1024,
 )
+
+init_auth(app)
+register_auth_routes(app)
 
 sections = re.compile(r"Tutorial\n[=\-]+\n+(.*)\n*Tutorial Code\n[=\-]+\n+(.*)\n*Expected Output\n[=\-]+\n+(.*)\n*Solution\n[=\-]+\n*(.*)\n*", re.MULTILINE | re.DOTALL)
 WIKI_WORD_PATTERN = re.compile(r'\[\[([^]|]+\|)?([^]]+)\]\]')
@@ -339,22 +344,14 @@ def static_file():
         language_code="en",
     ))
 
-@app.route("/signin")
-def signin():
-    # No user store exists in this repository; these endpoints were non-functional.
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
-
-@app.route("/signup")
-def signup():
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
-
-
 @app.route("/<language>/progress")
+@login_required
 def progress(language):
     return make_response(render_template(
         "progress.html",
         domain_data=get_domain_data(),
         all_data=constants.DOMAIN_DATA,
+        auth_user=current_user,
     ))
 
 @app.route("/<title>", methods=["GET", "POST"])
