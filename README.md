@@ -61,7 +61,7 @@ Example:
     IDEONE_USERNAME=<user>
     IDEONE_PASSWORD=<password>
 
-User accounts are available at /signup, /signin, and /account. Passwords are stored as scrypt hashes; form submissions use CSRF tokens. SQLite is the local default and stores its database in the Flask instance directory. For PostgreSQL, set DATABASE_URL to a connection string such as postgresql://user:password@host:5432/interactive_tutorials. The initial version creates missing tables on startup; use a migration workflow before future schema changes.
+User accounts are available at /signup, /signin, and /account. Passwords are stored as scrypt hashes; form submissions use CSRF tokens. SQLite is the local default and stores its database in the Flask instance directory. For PostgreSQL, set DATABASE_URL to a connection string such as postgresql://user:password@host:5432/interactive_tutorials. The initial version creates missing tables on startup; use a migration workflow before future schema changes. When a signed-in learner confirms a lesson as correct, its completion is saved and appears on the language-specific progress page.
 
 Code execution is performed by the external IDEOne/Sphere Engine service. Configure valid credentials before enabling execution in a deployed environment.
 
