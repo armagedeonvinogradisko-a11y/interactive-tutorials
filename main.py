@@ -17,14 +17,22 @@ from flask import Flask, render_template, request, make_response, session, Respo
 
 from ideone import Ideone
 
+import auth
 import constants
+from runner import RunnerError, run_python
 
 
 courses = json.load(open("courses.json"))
 
 # Flask app
 app = Flask(__name__)
-app.secret_key = constants.SECRET_KEY
+app.secret_key = os.environ.get("SECRET_KEY", constants.SECRET_KEY)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
+)
+auth.init_db()
 
 sections = re.compile(r"Tutorial\n[=\-]+\n+(.*)\n*Tutorial Code\n[=\-]+\n+(.*)\n*Expected Output\n[=\-]+\n+(.*)\n*Solution\n[=\-]+\n*(.*)\n*", re.MULTILINE | re.DOTALL)
 WIKI_WORD_PATTERN = re.compile(r'\[\[([^]|]+\|)?([^]]+)\]\]')
@@ -65,35 +73,46 @@ LANGUAGES = {
 tutorial_data = {}
 
 
-def run_code(code, language_id):
-    ideone_api = Ideone(
-        os.environ['IDEONE_USERNAME'],
-        os.environ['IDEONE_PASSWORD'],
-        api_url='http://ronreiter.compilers.sphere-engine.com/api/1/service.wsdl')
+def run_code(code, language_id, language=None, stdin=""):
+    """Use Ideone when configured and a local Python runner otherwise."""
+    username = os.environ.get("IDEONE_USERNAME")
+    password = os.environ.get("IDEONE_PASSWORD")
+    runner_mode = os.environ.get("RUNNER_MODE", "auto").lower()
 
-    code = ideone_api.create_submission(code, language_id=language_id, std_input="")["link"]
-    result = None
+    if language == "python" and (runner_mode in {"local", "dev"} or not (username and password)):
+        try:
+            return run_python(code, stdin)
+        except RunnerError as error:
+            return {"output": "exception", "text": str(error)}
 
-    while True:
-        time.sleep(1)
-        result = ideone_api.submission_details(code)
-        if result["status"] in [1,3]:
-            continue
+    if not username or not password:
+        return {
+            "output": "exception",
+            "text": "Локальный запуск доступен для Python. Для этого языка настройте IDEONE_USERNAME и IDEONE_PASSWORD.",
+        }
 
-        break
+    try:
+        ideone_api = Ideone(
+            username,
+            password,
+            api_url="http://ronreiter.compilers.sphere-engine.com/api/1/service.wsdl",
+        )
+        submission = ideone_api.create_submission(
+            code, language_id=language_id, std_input=stdin
+        )["link"]
+        while True:
+            time.sleep(1)
+            result = ideone_api.submission_details(submission)
+            if result["status"] in [1, 3]:
+                continue
+            break
+    except Exception:
+        logging.exception("code execution service failed")
+        return {"output": "exception", "text": "Сервис выполнения кода временно недоступен."}
 
-    data = { "code" : code }
     if result["stderr"] or result["cmpinfo"]:
-        data["output"] = "exception"
-        if result["cmpinfo"]:
-            data["text"] = result["cmpinfo"]
-        elif result["stderr"]:
-            data["text"] = result["stderr"]
-    else:
-        data["output"] = "text"
-        data["text"] = result["output"]
-
-    return data
+        return {"output": "exception", "text": result["cmpinfo"] or result["stderr"]}
+    return {"output": "text", "text": result["output"]}
 
 
 def pageurl(value, language):
@@ -328,22 +347,75 @@ def static_file():
         language_code="en",
     ))
 
-@app.route("/signin")
-def signin():
-    # No user store exists in this repository; these endpoints were non-functional.
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
+def json_response(data, status=200):
+    response = make_response(json.dumps(data), status)
+    response.headers["Content-Type"] = "application/json"
+    return response
 
-@app.route("/signup")
+
+def request_json():
+    return request.get_json(silent=True) or {}
+
+
+@app.route("/api/auth/signup", methods=["POST"])
+@app.route("/signup", methods=["GET", "POST"])
 def signup():
-    return make_response(json.dumps({"status": "error", "error": "not_implemented"}), 501)
+    if request.method == "GET":
+        return json_response({"status": "ok", "endpoint": "/api/auth/signup"})
+    payload = request_json()
+    try:
+        user = auth.create_user(str(payload.get("email", "")), str(payload.get("password", "")))
+    except auth.AuthError as error:
+        return json_response({"status": "error", "error": str(error)}, 400)
+    session.clear()
+    session["user"] = user
+    return json_response({"status": "ok", "user": user}, 201)
+
+
+@app.route("/api/auth/signin", methods=["POST"])
+@app.route("/signin", methods=["GET", "POST"])
+def signin():
+    if request.method == "GET":
+        return json_response({"status": "ok", "endpoint": "/api/auth/signin"})
+    payload = request_json()
+    user = auth.authenticate(str(payload.get("email", "")), str(payload.get("password", "")))
+    if not user:
+        return json_response({"status": "error", "error": "Неверный e-mail или пароль."}, 401)
+    session.clear()
+    session["user"] = user
+    return json_response({"status": "ok", "user": user})
+
+
+@app.route("/api/auth/signout", methods=["POST"])
+def signout():
+    session.clear()
+    return json_response({"status": "ok"})
+
+
+@app.route("/api/auth/me")
+def auth_me():
+    return json_response({"user": session.get("user")})
+
+
+@app.route("/api/progress")
+def api_progress():
+    user = session.get("user")
+    if not user:
+        return json_response({"status": "error", "error": "Требуется вход в аккаунт."}, 401)
+    return json_response({"status": "ok", "completed": auth.get_progress(int(user["id"]), get_host())})
 
 
 @app.route("/<language>/progress")
 def progress(language):
+    user = session.get("user")
+    completed = auth.get_progress(int(user["id"]), get_host()) if user else []
     return make_response(render_template(
         "progress.html",
         domain_data=get_domain_data(),
         all_data=constants.DOMAIN_DATA,
+        user=user,
+        completed=completed,
+        language_code=language,
     ))
 
 @app.route("/<title>", methods=["GET", "POST"])
@@ -417,16 +489,26 @@ def index(title, language="en"):
         ))
 
     # POST method handling
-    data = run_code(request.json["code"], domain_data["language_id"])
-
-    if "output" in current_tutorial_data and current_tutorial_data["output"] == data["output"]:
-        data["solved"] = True
-
-
-    else:
-        data["solved"] = False
-
-    return make_response(json.dumps(data))
+    if request.content_length and request.content_length > 40_000:
+        return json_response({"output": "exception", "text": "Код слишком длинный."}, 413)
+    payload = request_json()
+    code = payload.get("code")
+    if not isinstance(code, str):
+        return json_response({"output": "exception", "text": "Поле code обязательно."}, 400)
+    data = run_code(
+        code,
+        domain_data.get("language_id"),
+        domain_data.get("language"),
+        str(payload.get("stdin", "")),
+    )
+    data["solved"] = bool(
+        current_tutorial_data.get("output") is not None
+        and current_tutorial_data.get("output") == data.get("text")
+    )
+    if data["solved"] and session.get("user"):
+        user = session["user"]
+        auth.mark_completed(int(user["id"]), get_host(), language, tutorial)
+    return json_response(data)
 
 
 @app.route("/sitemap.xml")
