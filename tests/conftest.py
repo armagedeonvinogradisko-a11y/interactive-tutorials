@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 import os
+import sys
 
 # Deterministic host for tests.
 os.environ["DEFAULT_DOMAIN"] = os.environ.get("DEFAULT_DOMAIN", "learnpython.org")
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
 import main
