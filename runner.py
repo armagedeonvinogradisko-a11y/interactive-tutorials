@@ -62,6 +62,19 @@ def _kill_process(process: subprocess.Popen[str]) -> None:
         pass
 
 
+def _limit_process_resources() -> None:
+    if os.name == "nt":
+        return
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
+        resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1 * 1024 * 1024, 1 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
+    except (ImportError, OSError, ValueError):
+        pass
+
+
 def run_python(source: str, stdin: str = "") -> dict[str, str]:
     try:
         _validate(source)
@@ -86,6 +99,7 @@ def run_python(source: str, stdin: str = "") -> dict[str, str]:
             stderr=subprocess.PIPE,
             text=True,
             start_new_session=(os.name != "nt"),
+            preexec_fn=_limit_process_resources if os.name != "nt" else None,
         )
         try:
             stdout, stderr = process.communicate(stdin, timeout=TIMEOUT_SECONDS)
