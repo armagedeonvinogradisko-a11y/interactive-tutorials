@@ -198,8 +198,23 @@ function handleError(data) {
 }
 
 function correct() {
-	bootbox.confirm("Correct! Click OK to move on to the next chapter.", function(success) {
+	bootbox.confirm("Correct! Click OK to move on to the next chapter.", async function(success) {
 		if (success) {
+			if (tutorialData && tutorialData.page_title && tutorialData.is_tutorial) {
+				const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+				if (csrf) {
+					try {
+						await fetch("/api/progress", {
+							method: "POST",
+							credentials: "same-origin",
+							headers: {"Content-Type": "application/json", "X-CSRFToken": csrf},
+							body: JSON.stringify({language: tutorialLanguage, tutorial: tutorialData.page_title})
+						});
+					} catch (error) {
+						console.error("Could not save lesson progress", error);
+					}
+				}
+			}
 			document.location.href = nextChapter;
 		}
 	});
