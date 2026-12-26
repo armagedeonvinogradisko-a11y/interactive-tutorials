@@ -44,6 +44,7 @@ def test_signup_requires_csrf(client):
 
 def test_signin_and_logout(client):
     client.post("/signup", data={"csrf_token": csrf(client), "email": "student@example.com", "password": "a-very-long-password"}, headers={"Host": "localhost"})
+    client.get("/account", headers={"Host": "localhost"})
     with client.session_transaction() as session:
         token = session["_csrf_token"]
     assert client.post("/logout", data={"csrf_token": token}, headers={"Host": "localhost"}).status_code == 302
