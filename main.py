@@ -258,6 +258,18 @@ def get_language_names():
         arr.append(LANGUAGES.get(lang))
     return arr
 
+@app.context_processor
+def inject_shared_template_context():
+    view_args = request.view_args or {}
+    language = view_args.get("language", "en")
+    return {
+        "domain_data": get_domain_data(),
+        "all_data": constants.DOMAIN_DATA,
+        "language_code": language,
+        "languages": get_languages(),
+        "language_names": get_language_names(),
+    }
+
 def get_host():
     if is_development_mode() or "ondigitalocean.app" in request.host:
         return current_domain
