@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block page_title %}{% if mode == "signup" %}Create account{% else %}Sign in{% endif %}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 520px">
+  <div class="card shadow-sm mt-4"><div class="card-body p-4">
+    <h1 class="h3 mb-4">{% if mode == "signup" %}Create your account{% else %}Sign in{% endif %}</h1>
+    <form method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group mb-3">
+        <label for="email">Email</label>
+        <input class="form-control" id="email" name="email" type="email" value="{{ request.form.get('email', '') }}" maxlength="254" autocomplete="email" required>
+      </div>
+      <div class="form-group mb-3">
+        <label for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" autocomplete="{% if mode == 'signup' %}new-password{% else %}current-password{% endif %}" minlength="{% if mode == 'signup' %}10{% else %}1{% endif %}" maxlength="128" required>
+        {% if mode == "signup" %}<small class="form-text text-muted">Use at least 10 characters.</small>{% endif %}
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">{% if mode == "signup" %}Create account{% else %}Sign in{% endif %}</button>
+    </form>
+    <hr>
+    {% if mode == "signup" %}<p class="mb-0">Already registered? <a href="{{ url_for('signin') }}">Sign in</a>.</p>
+    {% else %}<p class="mb-0">New here? <a href="{{ url_for('signup') }}">Create an account</a>.</p>{% endif %}
+  </div></div>
+</div>
+{% endblock %}
