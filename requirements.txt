@@ -1,4 +1,7 @@
-flask
-redis
-gunicorn
-geoip2
+flask>=2.3,<4
+redis>=5,<6
+gunicorn>=21,<24
+geoip2>=4.7,<6
+markdown>=3.5,<4
+suds-py3>=1.4,<2
+pytest>=8,<9
