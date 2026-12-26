@@ -507,10 +507,9 @@ def index(title, language="en"):
             "text": "Could not execute this program. Please try again.",
         }), 502, {"Content-Type": "application/json"})
 
-    data["solved"] = (
-        "output" in current_tutorial_data
-        and current_tutorial_data["output"] == data["output"]
-    )
+    expected_output = current_tutorial_data.get("output", "").strip()
+    actual_output = data.get("text", "").strip()
+    data["solved"] = bool(expected_output) and expected_output == actual_output
     return make_response(json.dumps(data), 200, {"Content-Type": "application/json"})
 
 
