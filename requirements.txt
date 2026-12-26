@@ -5,3 +5,4 @@ redis
 gunicorn
 geoip2
 psycopg2-binary
+Markdown
